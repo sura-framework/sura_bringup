@@ -1,8 +1,11 @@
 import os
+import subprocess
+
+import yaml
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
+from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import Command, FindExecutable, LaunchConfiguration, PathJoinSubstitution
@@ -11,7 +14,7 @@ from launch_ros.parameter_descriptions import ParameterValue
 from launch_ros.substitutions import FindPackageShare
 
 
-def generate_launch_description():
+def launch_setup(context, *args, **kwargs):
     bringup_share = get_package_share_directory("sura_bringup")
     cirtesub_share = get_package_share_directory("cirtesub_description")
     teleop_share = get_package_share_directory("sura_teleop")
@@ -29,25 +32,45 @@ def generate_launch_description():
     teleop_launch_file = os.path.join(teleop_share, "launch", "teleop.launch.py")
     planning_pipelines = os.path.join(cirtesub_share, "moveit2", "planning_pipelines.yaml")
     ompl_planning = os.path.join(cirtesub_share, "moveit2", "ompl_planning.yaml")
-    joint_limits = os.path.join(cirtesub_share, "moveit2", "joint_limits.yaml")
+    profile = teleop.perform(context).strip().lower()
+    limits_file = LaunchConfiguration("joint_limits_file").perform(context).strip()
+    if not limits_file:
+        limits_file = ("moveit2/joint_limits_real.yaml" if profile == "real"
+                       else "moveit2/joint_limits.yaml")
+    joint_limits = os.path.join(cirtesub_share, limits_file)
     kinematics = os.path.join(cirtesub_share, "moveit2", "kinematics.yaml")
 
-    robot_description = {
-        "robot_description": ParameterValue(
-            Command(
-                [
-                    PathJoinSubstitution([FindExecutable(name="xacro")]),
-                    " ",
-                    PathJoinSubstitution(
-                        [FindPackageShare(robot_description_package), robot_description_file]
-                    ),
-                    " ",
-                    xacro_arguments,
-                ]
-            ),
-            value_type=str,
-        )
-    }
+    source_node = LaunchConfiguration("robot_description_source_node").perform(context).strip()
+    if not source_node and profile == "real":
+        namespace = robot_namespace.perform(context).strip("/")
+        source_node = f"/{namespace}/robot_state_publisher"
+    if source_node:
+        node_name = "/" + source_node.strip("/")
+        timeout = float(LaunchConfiguration("robot_description_timeout").perform(context))
+        document = yaml.safe_load(subprocess.check_output(
+            ["ros2", "param", "dump", node_name], text=True, timeout=timeout)) or {}
+        parameters = document.get(node_name, document.get(node_name.strip("/"), {}))
+        urdf = parameters.get("ros__parameters", {}).get("robot_description", "")
+        if not isinstance(urdf, str) or not urdf.strip():
+            raise RuntimeError(f"Missing robot_description on {node_name}")
+        robot_description = {"robot_description": ParameterValue(urdf, value_type=str)}
+    else:
+        robot_description = {
+            "robot_description": ParameterValue(
+                Command(
+                    [
+                        PathJoinSubstitution([FindExecutable(name="xacro")]),
+                        " ",
+                        PathJoinSubstitution(
+                            [FindPackageShare(robot_description_package), robot_description_file]
+                        ),
+                        " ",
+                        xacro_arguments,
+                    ]
+                ),
+                value_type=str,
+            )
+        }
 
     robot_description_semantic = {
         "robot_description_semantic": ParameterValue(
@@ -96,6 +119,10 @@ def generate_launch_description():
         ],
     )
 
+    return [teleop_launch, rviz_node]
+
+
+def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument("robot_namespace", default_value="cirtesub"),
         DeclareLaunchArgument(
@@ -126,6 +153,10 @@ def generate_launch_description():
         DeclareLaunchArgument("use_sim_time", default_value="false"),
         DeclareLaunchArgument("teleop_enabled", default_value="true"),
         DeclareLaunchArgument("teleop", default_value="sim"),
-        teleop_launch,
-        rviz_node,
+        DeclareLaunchArgument("joint_limits_file", default_value="",
+                              description="Override the limits selected by the teleop profile."),
+        DeclareLaunchArgument("robot_description_source_node", default_value="",
+                              description="Override the node used to read the URDF (real profile)."),
+        DeclareLaunchArgument("robot_description_timeout", default_value="10.0"),
+        OpaqueFunction(function=launch_setup),
     ])

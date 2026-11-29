@@ -193,27 +193,6 @@ def chain_spawners(spawners):
     return actions
 
 
-def task_priority_remappings(robot_namespace, task_parameters):
-    task_endpoints = ["output"]
-    for task_id in task_parameters.get("task_ids", []):
-        task_endpoints.extend(
-            f"tasks/{task_id}/{suffix}" for suffix in
-            ("state", "target", "feedforward", "joint_target", "joint_command",
-             "enable_roll_pitch", "disable_roll_pitch", "joint_trajectory", "follow_joint_trajectory")
-        )
-    # Humble remaps the action's individual topics/services, not its base name.
-    for task_id in task_parameters.get("task_ids", []):
-        task_endpoints.extend(
-            f"tasks/{task_id}/follow_joint_trajectory/_action/{suffix}"
-            for suffix in ("send_goal", "get_result", "cancel_goal", "feedback", "status")
-        )
-    return [
-        (f"/{robot_namespace}/alpha/controller/task_priority/{endpoint}",
-         f"/{robot_namespace}/controller/task_priority/{endpoint}")
-        for endpoint in task_endpoints
-    ]
-
-
 def launch_setup(context, *args, **kwargs):
     robot_namespace = LaunchConfiguration("robot_namespace").perform(context).strip("/")
     robot_family = LaunchConfiguration("robot_family").perform(context).strip()
@@ -287,11 +266,6 @@ def launch_setup(context, *args, **kwargs):
             # each manager receives only its hardware partition as a parameter.
             ("~/robot_description", f"/{robot_namespace}/{manager_namespace}/hardware_description"),
         ]
-        if manager_namespace == "alpha/controller":
-            task_parameters = configured.get(
-                f"/{robot_namespace}/alpha/controller/task_priority_controller", {}
-            ).get("ros__parameters", {})
-            remappings.extend(task_priority_remappings(robot_namespace, task_parameters))
         control_node = Node(
             package="controller_manager",
             executable="ros2_control_node",

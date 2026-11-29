@@ -1,12 +1,12 @@
 Panels:
   - Class: rviz_common/Displays
-    Help Height: 78
+    Help Height: 0
     Name: Displays
     Property Tree Widget:
       Expanded:
         - /MarkerArray1/Namespaces1
-      Splitter Ratio: 0.7247706651687622
-    Tree Height: 549
+      Splitter Ratio: 0.2984749376773834
+    Tree Height: 615
   - Class: rviz_common/Selection
     Name: Selection
   - Class: rviz_common/Tool Properties
@@ -94,7 +94,7 @@ Visualization Manager:
         cirtesub/alpha_left/standard_jaws_rs1_139_link:
           Value: false
         cirtesub/alpha_left/standard_jaws_tool:
-          Value: false
+          Value: true
         cirtesub/alpha_right/base_link:
           Value: false
         cirtesub/alpha_right/ee_base_link:
@@ -118,7 +118,7 @@ Visualization Manager:
         cirtesub/alpha_right/standard_jaws_rs1_139_link:
           Value: false
         cirtesub/alpha_right/standard_jaws_tool:
-          Value: false
+          Value: true
         cirtesub/base_link:
           Value: true
         cirtesub/down_camera/camera:
@@ -126,12 +126,28 @@ Visualization Manager:
         cirtesub/down_camera/optical_frame:
           Value: false
         cirtesub/dvl_link:
-          Value: true
+          Value: false
         cirtesub/front_camera/camera:
           Value: false
         cirtesub/imu_link:
           Value: false
         cirtesub/pressure_link:
+          Value: false
+        cirtesub/stereo_left_camera/camera:
+          Value: false
+        cirtesub/stereo_left_camera/optical_frame:
+          Value: false
+        cirtesub/stereo_right_camera/camera:
+          Value: false
+        cirtesub/stereo_right_camera/optical_frame:
+          Value: false
+        cirtesub/wrist_left_camera/camera:
+          Value: false
+        cirtesub/wrist_left_camera/optical_frame:
+          Value: false
+        cirtesub/wrist_right_camera/camera:
+          Value: false
+        cirtesub/wrist_right_camera/optical_frame:
           Value: false
         world:
           Value: false
@@ -184,6 +200,9 @@ Visualization Manager:
                                 {}
                               cirtesub/alpha_left/standard_jaws_tool:
                                 {}
+                            cirtesub/wrist_left_camera/camera:
+                              cirtesub/wrist_left_camera/optical_frame:
+                                {}
               cirtesub/alpha_right/base_link:
                 cirtesub/alpha_right/m3_inline_link:
                   cirtesub/alpha_right/m2_1_1_link:
@@ -200,6 +219,9 @@ Visualization Manager:
                                 {}
                               cirtesub/alpha_right/standard_jaws_tool:
                                 {}
+                            cirtesub/wrist_right_camera/camera:
+                              cirtesub/wrist_right_camera/optical_frame:
+                                {}
               cirtesub/down_camera/camera:
                 cirtesub/down_camera/optical_frame:
                   {}
@@ -211,6 +233,12 @@ Visualization Manager:
                 {}
               cirtesub/pressure_link:
                 {}
+              cirtesub/stereo_left_camera/camera:
+                cirtesub/stereo_left_camera/optical_frame:
+                  {}
+              cirtesub/stereo_right_camera/camera:
+                cirtesub/stereo_right_camera/optical_frame:
+                  {}
             world_enu:
               {}
       Update Interval: 0
@@ -416,6 +444,38 @@ Visualization Manager:
           Alpha: 1
           Show Axes: false
           Show Trail: false
+        cirtesub/stereo_left_camera/camera:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+        cirtesub/stereo_left_camera/optical_frame:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+        cirtesub/stereo_right_camera/camera:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+        cirtesub/stereo_right_camera/optical_frame:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+        cirtesub/wrist_left_camera/camera:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+        cirtesub/wrist_left_camera/optical_frame:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+        cirtesub/wrist_right_camera/camera:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
+        cirtesub/wrist_right_camera/optical_frame:
+          Alpha: 1
+          Show Axes: false
+          Show Trail: false
       Mass Properties:
         Inertia: false
         Mass: false
@@ -511,7 +571,7 @@ Visualization Manager:
       Axes Radius: 0.05000000074505806
       Class: rviz_default_plugins/Pose
       Color: 255; 25; 0
-      Enabled: true
+      Enabled: false
       Head Length: 0.30000001192092896
       Head Radius: 0.10000000149011612
       Name: Base_pose_target
@@ -524,8 +584,8 @@ Visualization Manager:
         Filter size: 10
         History Policy: Keep Last
         Reliability Policy: Reliable
-        Value: /cirtesub/controller/task_priority/tasks/base_pose/target
-      Value: true
+        Value: /cirtesub/alpha/controller/task_priority/tasks/base_pose/target
+      Value: false
     - Alpha: 1
       Axes Length: 0.05999999865889549
       Axes Radius: 0.014999999664723873
@@ -544,7 +604,7 @@ Visualization Manager:
         Filter size: 10
         History Policy: Keep Last
         Reliability Policy: Reliable
-        Value: /cirtesub/controller/task_priority/tasks/left_pose/target
+        Value: /cirtesub/alpha/controller/task_priority/tasks/left_pose/target
       Value: true
     - Alpha: 1
       Axes Length: 0.05999999865889549
@@ -564,7 +624,7 @@ Visualization Manager:
         Filter size: 10
         History Policy: Keep Last
         Reliability Policy: Reliable
-        Value: /cirtesub/controller/task_priority/tasks/right_pose/target
+        Value: /cirtesub/alpha/controller/task_priority/tasks/right_pose/target
       Value: true
     - Angle Tolerance: 0.10000000149011612
       Class: rviz_default_plugins/Odometry
@@ -669,7 +729,7 @@ Visualization Manager:
     - Class: rviz_default_plugins/InteractiveMarkers
       Enable Transparency: true
       Enabled: false
-      Interactive Markers Namespace: /cirtesub/controller/task_priority/tasks/base_pose/interactive_marker
+      Interactive Markers Namespace: /cirtesub/alpha/controller/task_priority/tasks/base_pose/interactive_marker
       Name: Base_InteractiveMarkers
       Show Axes: true
       Show Descriptions: true
@@ -678,7 +738,7 @@ Visualization Manager:
     - Class: rviz_default_plugins/InteractiveMarkers
       Enable Transparency: true
       Enabled: true
-      Interactive Markers Namespace: /cirtesub/controller/task_priority/tasks/left_pose/interactive_marker
+      Interactive Markers Namespace: /cirtesub/alpha/controller/task_priority/tasks/left_pose/interactive_marker
       Name: Left_arm_InteractiveMarkers
       Show Axes: false
       Show Descriptions: true
@@ -687,7 +747,7 @@ Visualization Manager:
     - Class: rviz_default_plugins/InteractiveMarkers
       Enable Transparency: true
       Enabled: true
-      Interactive Markers Namespace: /cirtesub/controller/task_priority/tasks/right_pose/interactive_marker
+      Interactive Markers Namespace: /cirtesub/alpha/controller/task_priority/tasks/right_pose/interactive_marker
       Name: Right_arm_InteractiveMarkers
       Show Axes: false
       Show Descriptions: true
@@ -697,7 +757,14 @@ Visualization Manager:
       Enabled: true
       Name: Joint_limits
       Namespaces:
+        joint_limits/limits/cirtesub/alpha_left/axis_b: true
         joint_limits/limits/cirtesub/alpha_left/axis_c: true
+        joint_limits/limits/cirtesub/alpha_left/axis_d: true
+        joint_limits/limits/cirtesub/alpha_left/axis_e: true
+        joint_limits/limits/cirtesub/alpha_right/axis_b: true
+        joint_limits/limits/cirtesub/alpha_right/axis_c: true
+        joint_limits/limits/cirtesub/alpha_right/axis_d: true
+        joint_limits/limits/cirtesub/alpha_right/axis_e: true
       Topic:
         Depth: 5
         Durability Policy: Volatile
@@ -726,14 +793,77 @@ Visualization Manager:
       Enabled: true
       Name: Planing
       Namespaces:
-        aruco_map: true
-        cirtesu_mesh: true
+        {}
       Topic:
         Depth: 5
         Durability Policy: Volatile
         History Policy: Keep Last
         Reliability Policy: Reliable
-        Value: /cirtesub/aruco/markers
+        Value: /cirtesub/manipulation/markers
+      Value: true
+    - Class: rviz_default_plugins/InteractiveMarkers
+      Enable Transparency: true
+      Enabled: false
+      Interactive Markers Namespace: /cirtesub/manipulation/cartesian_goal_markers
+      Name: Cartesian_planner
+      Show Axes: false
+      Show Descriptions: true
+      Show Visual Aids: false
+      Value: false
+    - Class: rviz_default_plugins/InteractiveMarkers
+      Enable Transparency: true
+      Enabled: true
+      Interactive Markers Namespace: /cirtesub/manipulation/bimanual_cartesian_goal_markers
+      Name: Bimanual_planner
+      Show Axes: false
+      Show Descriptions: true
+      Show Visual Aids: false
+      Value: true
+    - Class: rviz_default_plugins/MarkerArray
+      Enabled: true
+      Name: MarkerArray
+      Namespaces:
+        {}
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /cirtesub/alpha/controller/task_priority_controller/right_position_norm/limits_markers
+      Value: true
+    - Class: rviz_default_plugins/MarkerArray
+      Enabled: true
+      Name: Zip_tie
+      Namespaces:
+        brida: true
+        brida_head: true
+        brida_tip: true
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /cirtesub/brida/markers
+      Value: true
+    - Alpha: 1
+      Axes Length: 0.05999999865889549
+      Axes Radius: 0.014999999664723873
+      Class: rviz_default_plugins/Pose
+      Color: 255; 25; 0
+      Enabled: true
+      Head Length: 0.30000001192092896
+      Head Radius: 0.10000000149011612
+      Name: Zip_tie_tip
+      Shaft Length: 1
+      Shaft Radius: 0.05000000074505806
+      Shape: Axes
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        Filter size: 10
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /cirtesub/brida/tip_pose
       Value: true
   Enabled: true
   Global Options:
@@ -781,37 +911,37 @@ Visualization Manager:
   Views:
     Current:
       Class: rviz_default_plugins/Orbit
-      Distance: 2.361492872238159
+      Distance: 1.7497608661651611
       Enable Stereo Rendering:
         Stereo Eye Separation: 0.05999999865889549
         Stereo Focal Distance: 1
         Swap Stereo Eyes: false
         Value: false
       Focal Point:
-        X: 0.7043915390968323
-        Y: -0.22300568222999573
-        Z: 1.571468472480774
+        X: 0.35787925124168396
+        Y: 1.5925716161727905
+        Z: 0.5881032943725586
       Focal Shape Fixed Size: true
       Focal Shape Size: 0.05000000074505806
       Invert Z Axis: true
       Name: Current View
       Near Clip Distance: 0.009999999776482582
-      Pitch: 0.2647981345653534
+      Pitch: 0.36979731917381287
       Target Frame: <Fixed Frame>
       Value: Orbit (rviz)
-      Yaw: 0.7362197637557983
+      Yaw: 3.763913869857788
     Saved: ~
 Window Geometry:
   Displays:
     collapsed: false
-  Height: 846
+  Height: 834
   Hide Left Dock: false
   Hide Right Dock: true
   MotionPlanning:
     collapsed: false
   MotionPlanning - Trajectory Slider:
     collapsed: false
-  QMainWindow State: 000000ff00000000fd0000000400000000000001b6000002b0fc020000000afb0000001200530065006c0065006300740069006f006e00000001e10000009b0000005c00fffffffb0000001e0054006f006f006c002000500072006f007000650072007400690065007302000001ed000001df00000185000000a3fb000000120056006900650077007300200054006f006f02000001df000002110000018500000122fb000000200054006f006f006c002000500072006f0070006500720074006900650073003203000002880000011d000002210000017afb000000100044006900730070006c006100790073010000003d000002b0000000c900fffffffb0000002000730065006c0065006300740069006f006e00200062007500660066006500720200000138000000aa0000023a00000294fb00000014005700690064006500530074006500720065006f02000000e6000000d2000003ee0000030bfb0000000c004b0069006e0065006300740200000186000001060000030c00000261fb00000044004d006f00740069006f006e0050006c0061006e006e0069006e00670020002d0020005400720061006a006500630074006f0072007900200053006c00690064006500720000000000ffffffff0000004100fffffffb0000001c004d006f00740069006f006e0050006c0061006e006e0069006e00670000000165000001880000017d00ffffff000000010000010f000002b0fc0200000003fb0000001e0054006f006f006c002000500072006f00700065007200740069006500730100000041000000780000000000000000fb0000000a00560069006500770073000000003d000002b0000000a400fffffffb0000001200530065006c0065006300740069006f006e010000025a000000b200000000000000000000000200000490000000a9fc0100000001fb0000000a00560069006500770073030000004e00000080000002e10000019700000003000005520000003efc0100000002fb0000000800540069006d0065010000000000000552000002fb00fffffffb0000000800540069006d0065010000000000000450000000000000000000000396000002b000000004000000040000000800000008fc0000000100000002000000010000000a0054006f006f006c00730100000000ffffffff0000000000000000
+  QMainWindow State: 000000ff00000000fd0000000400000000000001cd000002a4fc020000000afb0000001200530065006c0065006300740069006f006e00000001e10000009b0000005c00fffffffb0000001e0054006f006f006c002000500072006f007000650072007400690065007302000001ed000001df00000185000000a3fb000000120056006900650077007300200054006f006f02000001df000002110000018500000122fb000000200054006f006f006c002000500072006f0070006500720074006900650073003203000002880000011d000002210000017afb000000100044006900730070006c006100790073010000003d000002a4000000c900fffffffb0000002000730065006c0065006300740069006f006e00200062007500660066006500720200000138000000aa0000023a00000294fb00000014005700690064006500530074006500720065006f02000000e6000000d2000003ee0000030bfb0000000c004b0069006e0065006300740200000186000001060000030c00000261fb00000044004d006f00740069006f006e0050006c0061006e006e0069006e00670020002d0020005400720061006a006500630074006f0072007900200053006c00690064006500720000000000ffffffff0000004100fffffffb0000001c004d006f00740069006f006e0050006c0061006e006e0069006e00670000000165000001880000017d00ffffff000000010000010f000002b0fc0200000003fb0000001e0054006f006f006c002000500072006f00700065007200740069006500730100000041000000780000000000000000fb0000000a00560069006500770073000000003d000002b0000000a400fffffffb0000001200530065006c0065006300740069006f006e010000025a000000b200000000000000000000000200000490000000a9fc0100000001fb0000000a00560069006500770073030000004e00000080000002e10000019700000003000005520000003efc0100000002fb0000000800540069006d0065010000000000000552000002fb00fffffffb0000000800540069006d006501000000000000045000000000000000000000037f000002a400000004000000040000000800000008fc0000000100000002000000010000000a0054006f006f006c00730100000000ffffffff0000000000000000
   Selection:
     collapsed: false
   Time:
@@ -821,5 +951,5 @@ Window Geometry:
   Views:
     collapsed: true
   Width: 1362
-  X: 476
-  Y: 66
+  X: 2474
+  Y: 89

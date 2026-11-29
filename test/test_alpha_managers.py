@@ -83,34 +83,3 @@ def test_teleop_endpoints_match_controller_profiles(profile):
                 explicit = config[node]["ros__parameters"].get("command_topic")
                 if explicit:
                     assert explicit == command
-
-
-def test_task_action_remaps_cover_humble_transport_endpoints():
-    remaps = dict(CONTROLLERS.task_priority_remappings(
-        "cirtesub", {"task_ids": ["left_joint_trajectory"]}
-    ))
-    prefix = "/cirtesub/alpha/controller/task_priority/tasks/left_joint_trajectory"
-    preserved = "/cirtesub/controller/task_priority/tasks/left_joint_trajectory"
-    assert remaps[prefix + "/joint_trajectory"] == preserved + "/joint_trajectory"
-    for suffix in ("send_goal", "get_result", "cancel_goal", "feedback", "status"):
-        endpoint = "/follow_joint_trajectory/_action/" + suffix
-        assert remaps[prefix + endpoint] == preserved + endpoint
-    assert not any("*" in source for source in remaps)
-
-
-def test_pose_feedforward_remaps_preserve_public_namespace():
-    remaps = dict(CONTROLLERS.task_priority_remappings(
-        "cirtesub", {"task_ids": ["left_pose", "right_pose", "base_pose", "stabilize", "left_arm_nominal", "right_arm_nominal"]}
-    ))
-    for task in ("left_pose", "right_pose", "base_pose", "stabilize"):
-        assert remaps[f"/cirtesub/alpha/controller/task_priority/tasks/{task}/feedforward"] == (
-            f"/cirtesub/controller/task_priority/tasks/{task}/feedforward"
-        )
-    for suffix in ("enable_roll_pitch", "disable_roll_pitch"):
-        assert remaps[f"/cirtesub/alpha/controller/task_priority/tasks/stabilize/{suffix}"] == (
-            f"/cirtesub/controller/task_priority/tasks/stabilize/{suffix}"
-        )
-    for task in ("left_arm_nominal", "right_arm_nominal"):
-        assert remaps[f"/cirtesub/alpha/controller/task_priority/tasks/{task}/joint_command"] == (
-            f"/cirtesub/controller/task_priority/tasks/{task}/joint_command"
-        )
