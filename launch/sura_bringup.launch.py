@@ -90,8 +90,7 @@ def prepare_runtime_values(context, *args, **kwargs):
         xacro_arguments = (
             f"{xacro_arguments} arms:={arms} use_sim:={use_sim} "
             f"alpha_desired_joint_states_topic:=/{robot_namespace}/alpha/desired_joint_states "
-            f"alpha_joint_states_topic:=/{robot_namespace}/stonefish/alpha/joint_states "
-            f"alpha_normalized_joint_states_topic:=/{robot_namespace}/alpha/joint_states"
+            f"alpha_joint_states_topic:=/{robot_namespace}/stonefish/alpha/joint_states"
         )
 
     xacro_command = [
@@ -169,6 +168,17 @@ def prepare_runtime_values(context, *args, **kwargs):
     if not isinstance(cameras_profile, dict):
         raise RuntimeError("cameras must be a map in bringup_description.yaml")
 
+    bt_profile = robot_profile.get("bt")
+    if bt_profile is not None and not isinstance(bt_profile, dict):
+        raise RuntimeError("bt must be a map in bringup_description.yaml")
+    if bt_profile is None:
+        bt_enabled = False
+    else:
+        for key in ("safety", "mission"):
+            if key in bt_profile and not isinstance(bt_profile[key], bool):
+                raise RuntimeError(f"bt.{key} must be a boolean in bringup_description.yaml")
+        bt_enabled = bt_profile.get("safety", True) or bt_profile.get("mission", True)
+
     launch_values = {
         "robot_namespace": robot_namespace,
         "environment": environment,
@@ -187,6 +197,7 @@ def prepare_runtime_values(context, *args, **kwargs):
         "filtered_imu_topic": filtered_imu_topic,
         "mag_topic": mag_topic,
         "environment_is_real": environment == "real",
+        "bt_enabled": bt_enabled,
         "use_sim_localization": use_sim_localization,
         "use_real_localization": use_real_localization,
         "localization_launch_package": localization_launch_package,
@@ -431,6 +442,15 @@ def generate_launch_description():
         ],
     )
 
+    bt_launch = Node(
+        package="sura_bt",
+        executable="bt_runner",
+        name="sura_bt_runner",
+        output="screen",
+        parameters=[{"robot_namespace": robot_namespace, "wait_for_robot_ready": True}],
+        condition=IfCondition(LaunchConfiguration("bt_enabled")),
+    )
+
     return LaunchDescription(
         [
             DeclareLaunchArgument("robot_namespace", default_value=""),
@@ -444,5 +464,6 @@ def generate_launch_description():
             navigator_launch,
             diagnostics_launch,
             actions_launch,
+            bt_launch,
         ]
     )
