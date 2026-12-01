@@ -543,6 +543,38 @@ Visualization Manager:
         Reliability Policy: Reliable
         Value: /cirtesub/aruco/markers
       Value: true
+    - Class: rviz_default_plugins/Path
+      Enabled: true
+      Name: NetInspection Path
+      Color: 0; 179; 255
+      Line Style: Lines
+      Line Width: 0.05
+      Topic:
+        Depth: 5
+        Durability Policy: Transient Local
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /cirtesub/netinspection_path/path
+      Value: true
+    - Class: rviz_default_plugins/MarkerArray
+      Enabled: true
+      Name: NetInspection Setpoints
+      Topic:
+        Depth: 5
+        Durability Policy: Transient Local
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /cirtesub/netinspection_path/setpoints
+      Value: true
+    - Class: rviz_default_plugins/InteractiveMarkers
+      Enable Transparency: true
+      Enabled: true
+      Interactive Markers Namespace: /cirtesub/actions/orbit_point/interactive_marker
+      Name: OrbitPoint
+      Show Axes: false
+      Show Descriptions: true
+      Show Visual Aids: false
+      Value: true
     - Alpha: 1
       Axes Length: 1
       Axes Radius: 0.10000000149011612
