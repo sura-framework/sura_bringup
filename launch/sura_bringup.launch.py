@@ -16,39 +16,14 @@ from launch.actions import (
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
-from launch_ros.actions import Node, PushRosNamespace
+from launch_ros.actions import Node, PushRosNamespace, SetRemap
 from launch_ros.substitutions import FindPackageShare
 
-
-def load_bringup_description(robot_namespace):
-    description_package = f"{robot_namespace}_description"
-    config_path = os.path.join(
-        get_package_share_directory(description_package),
-        "config",
-        "bringup_description.yaml",
-    )
-    with open(config_path, "r", encoding="utf-8") as f:
-        return yaml.safe_load(f) or {}
+from sura_bringup.profiles import load_bringup_description, normalize_description_arms
 
 
 def launch_value(value):
     return str(value).lower() if isinstance(value, bool) else str(value)
-
-
-def normalize_description_arms(raw_arms, xacro_file):
-    arms = str(raw_arms or "").strip().lower()
-    if arms in ("dual_alpha", "dual"):
-        return "dual"
-    if arms in ("single_alpha", "single"):
-        return "single"
-    if arms in ("auv", "none", "no_alpha", "no_arms"):
-        return "auv"
-    if not arms:
-        return "auv" if os.path.basename(xacro_file) == "cirtesub.urdf.xacro" else "dual"
-    raise RuntimeError(
-        "description.arms must be one of dual_alpha, dual, single_alpha, "
-        f"single, auv or none; got '{raw_arms}'."
-    )
 
 
 def prepare_runtime_values(context, *args, **kwargs):
@@ -56,7 +31,8 @@ def prepare_runtime_values(context, *args, **kwargs):
     if not robot_namespace:
         raise RuntimeError("Launch argument 'robot_namespace' cannot be empty.")
 
-    robot_profile = load_bringup_description(robot_namespace)
+    profile_name = LaunchConfiguration("description_profile").perform(context).strip()
+    robot_profile = load_bringup_description(robot_namespace, profile_name)
 
     robot_profile_data = robot_profile.get("robot", {})
     profile_robot_name = str(robot_profile_data.get("name", "")).strip("/")
@@ -84,14 +60,18 @@ def prepare_runtime_values(context, *args, **kwargs):
         raise RuntimeError("description.xacro must be defined in bringup_description.yaml")
 
     arms = normalize_description_arms(description_profile.get("arms", ""), xacro_file)
+    layout = arms["layout"]
+    family = arms["family"]
+    topic_prefix = arms["topic_prefix"]
+    has_arms = layout in ("dual", "single")
     xacro_arguments = f"robot_name:={robot_namespace} environment:={environment}"
-    if arms in ("dual", "single"):
+    if has_arms:
         use_sim = "true" if environment == "sim" else "false"
         xacro_arguments = (
-            f"{xacro_arguments} arms:={arms} use_sim:={use_sim} "
-            f"alpha_desired_joint_states_topic:=/{robot_namespace}/alpha/desired_joint_states "
-            f"alpha_joint_states_topic:=/{robot_namespace}/stonefish/alpha/joint_states "
-            f"alpha_normalized_joint_states_topic:=/{robot_namespace}/alpha/joint_states"
+            f"{xacro_arguments} arms:={layout} use_sim:={use_sim} "
+            f"{family}_desired_joint_states_topic:=/{robot_namespace}/{topic_prefix}/desired_joint_states "
+            f"{family}_joint_states_topic:=/{robot_namespace}/stonefish/{topic_prefix}/joint_states "
+            f"{family}_normalized_joint_states_topic:=/{robot_namespace}/{topic_prefix}/joint_states"
         )
 
     xacro_command = [
@@ -172,7 +152,10 @@ def prepare_runtime_values(context, *args, **kwargs):
         "description_package": description_package,
         "xacro_file": xacro_file,
         "xacro_arguments": xacro_arguments,
-        "arms": arms,
+        "arms": yaml.safe_dump(arms, default_flow_style=True),
+        "has_arms": has_arms,
+        "arm_joint_states_topic": f"/{robot_namespace}/{topic_prefix}/joint_states",
+        "alpha_diagnostics_arms": layout if family == "alpha" else "auv",
         "ros2_control_params_package": params_package,
         "ros2_control_params_file": params_file,
         "diagnostics_params_package": diagnostics_params_package,
@@ -200,6 +183,8 @@ def prepare_runtime_values(context, *args, **kwargs):
 
 def generate_launch_description():
     robot_namespace = LaunchConfiguration("robot_namespace")
+    description_profile = LaunchConfiguration("description_profile")
+    arm_joint_states_topic = LaunchConfiguration("arm_joint_states_topic")
     raw_imu_topic = LaunchConfiguration("raw_imu_topic")
     filtered_imu_topic = LaunchConfiguration("filtered_imu_topic")
     mag_topic = LaunchConfiguration("mag_topic")
@@ -209,6 +194,17 @@ def generate_launch_description():
     robot_description_launch = GroupAction(
         [
             PushRosNamespace(robot_namespace),
+            # Description packages can subscribe using either spelling of joint_states.
+            SetRemap(
+                src="robot_state_publisher:/joint_states",
+                dst=arm_joint_states_topic,
+                condition=IfCondition(LaunchConfiguration("has_arms")),
+            ),
+            SetRemap(
+                src=["robot_state_publisher:/", robot_namespace, "/joint_states"],
+                dst=arm_joint_states_topic,
+                condition=IfCondition(LaunchConfiguration("has_arms")),
+            ),
             IncludeLaunchDescription(
                 PythonLaunchDescriptionSource(
                     PathJoinSubstitution(
@@ -243,6 +239,7 @@ def generate_launch_description():
                 ),
                 launch_arguments=[
                     ("robot_namespace", robot_namespace),
+                    ("description_profile", description_profile),
                     ("robot_family", LaunchConfiguration("robot_family")),
                     ("description_package", LaunchConfiguration("description_package")),
                     ("xacro_file", LaunchConfiguration("xacro_file")),
@@ -401,7 +398,7 @@ def generate_launch_description():
                 ),
                 launch_arguments=[
                     ("robot_namespace", robot_namespace),
-                    ("arms", LaunchConfiguration("arms")),
+                    ("arms", LaunchConfiguration("alpha_diagnostics_arms")),
                     (
                         "diagnostics_params_package",
                         LaunchConfiguration("diagnostics_params_package"),
@@ -418,6 +415,7 @@ def generate_launch_description():
     return LaunchDescription(
         [
             DeclareLaunchArgument("robot_namespace", default_value=""),
+            DeclareLaunchArgument("description_profile", default_value=""),
             runtime_values,
             robot_description_launch,
             ros2_control_launch,

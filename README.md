@@ -1,5 +1,32 @@
 # SURA bringup
 
+## Robot description profiles
+
+Bringup loads `config/bringup_description.yaml` from `<robot_namespace>_description`.
+Use `description_profile:=single_bravo` to select `config/bringup_description_single_bravo.yaml`.
+The existing Alpha layout strings, such as `dual` and `single_alpha`, still work.
+Robots can also declare their arms with a mapping.
+
+```yaml
+description:
+  arms:
+    layout: dual
+    family: bravo
+    prefixes: [bravo_left/, bravo_right/]
+    manager_namespace: bravo/controller
+    topic_prefix: bravo
+    controllers:
+      - joint_state_broadcaster
+```
+
+`layout` accepts `dual`, `single`, or `auv` (arm-free). `family` defaults to
+`alpha`. The joint prefixes default to the selected family and layout,
+`manager_namespace` defaults to `<family>/controller`, and `topic_prefix` defaults to
+`<family>`. List the arm controllers from the selected `ros2_control` parameter
+file in spawn order. Broadcasters start first and active, other controllers start
+inactive, and `task_priority_controller` is loaded only. Omitting `controllers`
+uses the standard Alpha list for Alpha layouts and an empty list for Bravo.
+
 ## Control de vehículo y Alpha
 
 El vehículo usa `/<robot>/controller/controller_manager`. Con `arms=single`

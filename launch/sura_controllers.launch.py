@@ -18,67 +18,30 @@ from launch.event_handlers import OnProcessExit, OnShutdown
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node, SetRemap
 
+from sura_bringup.profiles import load_bringup_description, normalize_description_arms
+
 
 CONTROLLER_GROUPS_BY_FAMILY = {
     "surface": ("common_controllers", "usv_controllers"),
     "underwater": ("common_controllers", "auv_controllers"),
 }
 
-DUAL_ALPHA_CONTROLLERS = [
-    "joint_state_broadcaster",
-    "alpha_joint_state_broadcaster",
-    "alpha_left_forward_velocity_controller",
-    "alpha_right_forward_velocity_controller",
-    "alpha_left_gripper_velocity_controller",
-    "alpha_right_gripper_velocity_controller",
-    "alpha_left_forward_position_controller",
-    "alpha_right_forward_position_controller",
-    "alpha_left_gripper_position_controller",
-    "alpha_right_gripper_position_controller",
-    "alpha_left_cartesian_velocity_controller",
-    "alpha_right_cartesian_velocity_controller",
-    "alpha_left_joint_trajectory_controller",
-    "alpha_right_joint_trajectory_controller",
-    "task_priority_controller",
-]
-
-SINGLE_ALPHA_CONTROLLERS = [
-    "joint_state_broadcaster",
-    "alpha_joint_state_broadcaster",
-    "alpha_left_forward_velocity_controller",
-    "alpha_left_gripper_velocity_controller",
-    "alpha_left_forward_position_controller",
-    "alpha_left_gripper_position_controller",
-    "alpha_left_cartesian_velocity_controller",
-    "alpha_left_joint_trajectory_controller",
-]
-
-
-def find_controller_manager_parameters(data):
-    parameters = {}
-    for node_name, node_params in data.items():
-        if isinstance(node_params, dict) and node_name.rstrip("/").endswith("controller_manager"):
-            parameters.update(node_params.get("ros__parameters", {}))
-    return parameters
-
-
-def split_robot_description(root):
+def split_robot_description(root, prefixes):
     """Give each hardware component to exactly one manager; retain all kinematic links."""
-    vehicle, alpha = copy.deepcopy(root), copy.deepcopy(root)
-    for original, vehicle_component, alpha_component in zip(
-        root.findall("ros2_control"), vehicle.findall("ros2_control"), alpha.findall("ros2_control")
+    vehicle, arms = copy.deepcopy(root), copy.deepcopy(root)
+    prefixes = tuple(f"/{prefix}" for prefix in prefixes)
+    for original, vehicle_component, arm_component in zip(
+        root.findall("ros2_control"), vehicle.findall("ros2_control"), arms.findall("ros2_control")
     ):
         joint_names = ["/" + joint.get("name", "") for joint in original.findall("joint")]
-        alpha_joints = [
-            "/alpha_left/" in name or "/alpha_right/" in name for name in joint_names
-        ]
-        if any(alpha_joints) and not all(alpha_joints):
-            raise RuntimeError("Cannot split a hardware component containing vehicle and Alpha joints.")
-        if any(alpha_joints):
+        arm_joints = [any(prefix in name for prefix in prefixes) for name in joint_names]
+        if any(arm_joints) and not all(arm_joints):
+            raise RuntimeError("Cannot split a hardware component containing vehicle and arm joints.")
+        if any(arm_joints):
             vehicle.remove(vehicle_component)
         else:
-            alpha.remove(alpha_component)
-    return vehicle, alpha
+            arms.remove(arm_component)
+    return vehicle, arms
 
 
 def discover_sensor_broadcasters(robot_description_root):
@@ -101,19 +64,7 @@ def discover_joint_controllers(robot_description_root):
     return controllers
 
 
-def alpha_controllers_for_arms(arms):
-    if arms == "dual":
-        return DUAL_ALPHA_CONTROLLERS
-    if arms == "single":
-        return SINGLE_ALPHA_CONTROLLERS
-    return []
-
-
-def load_controllers_to_spawn(params_file, robot_family, arms, robot_description_root):
-    with open(params_file, "r", encoding="utf-8") as f:
-        data = yaml.safe_load(f) or {}
-
-    controller_manager = find_controller_manager_parameters(data)
+def vehicle_controllers_to_spawn(controller_manager, robot_family, robot_description_root):
     group_names = CONTROLLER_GROUPS_BY_FAMILY.get(robot_family)
 
     if group_names is None:
@@ -135,21 +86,10 @@ def load_controllers_to_spawn(params_file, robot_family, arms, robot_description
         )
     controllers.extend(discover_joint_controllers(robot_description_root))
     controllers.extend(discover_sensor_broadcasters(robot_description_root))
-    controllers.extend(alpha_controllers_for_arms(arms))
     if robot_description_root.findall("ros2_control/joint"):
         controllers.append("joint_state_broadcaster")
 
-    configured_controllers = {
-        name
-        for name, value in controller_manager.items()
-        if isinstance(value, dict) and "type" in value
-    }
-
-    return [
-        controller
-        for controller in dict.fromkeys(controllers)
-        if controller in configured_controllers
-    ]
+    return controllers
 
 
 def spawner(controller_name, controller_manager, inactive=True, load_only=False):
@@ -196,12 +136,22 @@ def chain_spawners(spawners):
 def launch_setup(context, *args, **kwargs):
     robot_namespace = LaunchConfiguration("robot_namespace").perform(context).strip("/")
     robot_family = LaunchConfiguration("robot_family").perform(context).strip()
-    arms = LaunchConfiguration("arms").perform(context).strip()
+    raw_arms = LaunchConfiguration("arms").perform(context).strip()
+    description_profile = LaunchConfiguration("description_profile").perform(context).strip()
     description_package = LaunchConfiguration("description_package").perform(context).strip()
     xacro_file = LaunchConfiguration("xacro_file").perform(context).strip()
     xacro_arguments = LaunchConfiguration("xacro_arguments").perform(context).strip()
     params_package = LaunchConfiguration("ros2_control_params_package").perform(context).strip()
     params_file = LaunchConfiguration("ros2_control_params_file").perform(context).strip()
+
+    if raw_arms:
+        arm_config = yaml.safe_load(raw_arms)
+    elif description_profile:
+        profile = load_bringup_description(robot_namespace, description_profile)
+        arm_config = profile.get("description", {}).get("arms", "")
+    else:
+        arm_config = "auv"
+    arms = normalize_description_arms(arm_config, xacro_file)
 
     description_path = os.path.join(get_package_share_directory(description_package), xacro_file)
     params_path = os.path.join(get_package_share_directory(params_package), params_file)
@@ -209,31 +159,25 @@ def launch_setup(context, *args, **kwargs):
     xacro_command = ["xacro", description_path]
     xacro_command.extend(xacro_arguments.split())
     robot_description_root = ET.fromstring(subprocess.check_output(xacro_command, text=True))
-    controllers_to_spawn = load_controllers_to_spawn(
-        params_path,
-        robot_family,
-        arms,
-        robot_description_root,
-    )
-    if not controllers_to_spawn:
-        raise RuntimeError(f"No controllers to spawn for robot family '{robot_family}'.")
-
-    vehicle_root, alpha_root = split_robot_description(robot_description_root)
-    if alpha_root.findall("ros2_control") and arms not in ("single", "dual"):
-        raise RuntimeError("Alpha hardware requires arms=single or arms=dual.")
+    vehicle_root, arm_root = split_robot_description(robot_description_root, arms["prefixes"])
+    if arm_root.findall("ros2_control") and arms["layout"] == "auv":
+        raise RuntimeError("Arm hardware requires arms.layout=single or arms.layout=dual.")
     with open(params_path, "r", encoding="utf-8") as stream:
         configured = yaml.safe_load(stream) or {}
 
     # Supply the complete model to task priority directly: fetching parameters
     # synchronously from a controller-manager lifecycle callback can deadlock.
-    task_key = f"/{robot_namespace}/alpha/controller/task_priority_controller"
+    arm_manager_namespace = arms["manager_namespace"]
+    task_key = f"/{robot_namespace}/{arm_manager_namespace}/task_priority_controller"
     runtime_params_path = params_path
     cleanup_actions = []
-    if task_key in configured:
+    if "task_priority_controller" in arms["controllers"] and task_key in configured:
         configured[task_key]["ros__parameters"]["robot_description"] = ET.tostring(
             robot_description_root, encoding="unicode"
         )
-        with tempfile.NamedTemporaryFile(mode="w", prefix="sura_alpha_controllers_", suffix=".yaml", delete=False) as stream:
+        with tempfile.NamedTemporaryFile(
+            mode="w", prefix=f"sura_{arms['family']}_controllers_", suffix=".yaml", delete=False
+        ) as stream:
             yaml.safe_dump(configured, stream)
             runtime_params_path = stream.name
 
@@ -247,9 +191,10 @@ def launch_setup(context, *args, **kwargs):
         ])))
 
     groups = []
-    for manager_namespace, root, controller_arms in (
-        ("controller", vehicle_root, "none"),
-        ("alpha/controller", alpha_root, arms),
+    has_controllers = False
+    for manager_namespace, root, arm_controllers in (
+        ("controller", vehicle_root, None),
+        (arm_manager_namespace, arm_root, arms["controllers"]),
     ):
         if not root.findall("ros2_control"):
             continue
@@ -257,8 +202,14 @@ def launch_setup(context, *args, **kwargs):
         if manager not in configured:
             raise RuntimeError(f"Missing controller manager configuration: {manager}")
         manager_parameters = configured[manager].get("ros__parameters", {})
-        candidates = load_controllers_to_spawn(params_path, robot_family, controller_arms, root)
-        controllers = [name for name in candidates if isinstance(manager_parameters.get(name), dict)]
+        candidates = arm_controllers
+        if candidates is None:
+            candidates = vehicle_controllers_to_spawn(manager_parameters, robot_family, root)
+        controllers = [
+            name for name in dict.fromkeys(candidates)
+            if isinstance(manager_parameters.get(name), dict) and "type" in manager_parameters[name]
+        ]
+        has_controllers |= bool(controllers)
         remappings = [
             ("/joint_states", f"/{robot_namespace}/joint_states"),
             (f"/{robot_namespace}/{manager_namespace}/joint_states", f"/{robot_namespace}/joint_states"),
@@ -284,6 +235,8 @@ def launch_setup(context, *args, **kwargs):
             control_node,
             *chain_spawners(spawners),
         ]))
+    if not has_controllers:
+        raise RuntimeError(f"No controllers to spawn for robot family '{robot_family}'.")
     return [*cleanup_actions, *groups]
 
 
@@ -292,7 +245,8 @@ def generate_launch_description():
         [
             DeclareLaunchArgument("robot_namespace"),
             DeclareLaunchArgument("robot_family"),
-            DeclareLaunchArgument("arms", default_value="auv"),
+            DeclareLaunchArgument("arms", default_value=""),
+            DeclareLaunchArgument("description_profile", default_value=""),
             DeclareLaunchArgument("description_package"),
             DeclareLaunchArgument("xacro_file"),
             DeclareLaunchArgument("xacro_arguments"),

@@ -7,9 +7,13 @@ import xml.etree.ElementTree as ET
 import pytest
 import yaml
 
-ROOT = Path(__file__).resolve().parents[2]
+from ament_index_python.packages import get_package_share_directory
+
+from sura_bringup.profiles import normalize_description_arms
+
+ROOT = Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location(
-    "sura_controllers_launch", ROOT / "sura_bringup/launch/sura_controllers.launch.py"
+    "sura_controllers_launch", ROOT / "launch/sura_controllers.launch.py"
 )
 CONTROLLERS = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(CONTROLLERS)
@@ -17,12 +21,14 @@ SPEC.loader.exec_module(CONTROLLERS)
 
 @pytest.mark.parametrize("arms,count", [("none", 0), ("single", 1), ("dual", 2)])
 def test_hardware_ownership_and_profiles(arms, count):
+    description = Path(get_package_share_directory("cirtesub_description"))
     xacro = "cirtesub.urdf.xacro" if arms == "none" else "cirtesub_dual_alpha.urdf.xacro"
     original = ET.fromstring(subprocess.check_output([
-        "xacro", str(ROOT / "cirtesub_description/urdf" / xacro), f"arms:={arms}"
+        "xacro", str(description / "urdf" / xacro), f"arms:={arms}"
     ], text=True))
     original_xml = ET.tostring(original)
-    vehicle, alpha = CONTROLLERS.split_robot_description(original)
+    arm_profile = normalize_description_arms(arms)
+    vehicle, alpha = CONTROLLERS.split_robot_description(original, arm_profile["prefixes"])
     vehicle_names = {node.get("name") for node in vehicle.findall("ros2_control")}
     alpha_names = {node.get("name") for node in alpha.findall("ros2_control")}
     assert len(alpha_names) == count
@@ -36,15 +42,17 @@ def test_hardware_ownership_and_profiles(arms, count):
             node.get("name") for node in original.findall("link")
         }
     suffix = "" if arms == "none" else f"_{arms}_alpha"
-    filename = ROOT / f"cirtesub_description/config/ros2_control_params{suffix}.yaml"
+    filename = description / f"config/ros2_control_params{suffix}.yaml"
     config = yaml.safe_load(filename.read_text())
-    for namespace, model, mode in (("controller", vehicle, "none"), ("alpha/controller", alpha, arms)):
+    for namespace, model in (("controller", vehicle), (arm_profile["manager_namespace"], alpha)):
         if not model.findall("ros2_control"):
             continue
         parameters = config[f"/cirtesub/{namespace}/controller_manager"]["ros__parameters"]
-        names = [name for name in CONTROLLERS.load_controllers_to_spawn(
-            filename, "underwater", mode, model
-        ) if isinstance(parameters.get(name), dict)]
+        candidates = (
+            CONTROLLERS.vehicle_controllers_to_spawn(parameters, "underwater", model)
+            if namespace == "controller" else arm_profile["controllers"]
+        )
+        names = [name for name in candidates if isinstance(parameters.get(name), dict)]
         assert names
         if namespace == "controller":
             assert "body_velocity" in names
@@ -60,15 +68,17 @@ def test_mixed_hardware_is_rejected():
     root = ET.fromstring('''<robot><ros2_control name="mixed">
       <joint name="cirtesub/alpha_left/axis_b"/><joint name="cirtesub/thruster"/>
     </ros2_control></robot>''')
-    with pytest.raises(RuntimeError, match="vehicle and Alpha joints"):
-        CONTROLLERS.split_robot_description(root)
+    with pytest.raises(RuntimeError, match="vehicle and arm joints"):
+        CONTROLLERS.split_robot_description(root, ["alpha_left/"])
 
 
 @pytest.mark.parametrize("profile", ["sim", "real"])
 def test_teleop_endpoints_match_controller_profiles(profile):
-    teleop = yaml.safe_load((ROOT / f"sura_teleop/config/teleop_params_cirtesub_{profile}.yaml").read_text())
+    teleop_share = Path(get_package_share_directory("sura_teleop"))
+    description = Path(get_package_share_directory("cirtesub_description"))
+    teleop = yaml.safe_load((teleop_share / f"config/teleop_params_cirtesub_{profile}.yaml").read_text())
     teleop = teleop["sura_teleop"]["ros__parameters"]
-    config = yaml.safe_load((ROOT / "cirtesub_description/config/ros2_control_params_dual_alpha.yaml").read_text())
+    config = yaml.safe_load((description / "config/ros2_control_params_dual_alpha.yaml").read_text())
     manager = "/cirtesub/alpha/controller/controller_manager"
     parameters = config[manager]["ros__parameters"]
     assert teleop["alpha_controller_switch_service"].replace("/sura/", "/cirtesub/") == manager + "/switch_controller"
