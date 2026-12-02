@@ -13,6 +13,20 @@ from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 from launch_ros.substitutions import FindPackageShare
 
+from sura_bringup.profiles import load_bringup_description
+
+
+def load_gcs_profile(robot_namespace, description_profile):
+    """Return the optional gcs section of the robot's bringup description."""
+    try:
+        profile = load_bringup_description(robot_namespace, description_profile)
+    except Exception:  # Robots without a description package keep the CIRTESUB defaults.
+        return {}
+    gcs = profile.get("gcs") or {}
+    if not isinstance(gcs, dict):
+        raise RuntimeError("gcs must be a map in bringup_description.yaml")
+    return gcs
+
 
 def launch_setup(context, *args, **kwargs):
     bringup_share = get_package_share_directory("sura_bringup")
@@ -28,8 +42,37 @@ def launch_setup(context, *args, **kwargs):
     teleop_enabled = LaunchConfiguration("teleop_enabled")
     teleop = LaunchConfiguration("teleop")
 
-    rviz_config_file = os.path.join(bringup_share, "config", "cirtesub.rviz")
+    namespace = robot_namespace.perform(context).strip("/")
+    gcs = load_gcs_profile(namespace, LaunchConfiguration("description_profile").perform(context).strip())
+    rviz_profile = gcs.get("rviz") or {}
+    if rviz_profile:
+        rviz_config_file = os.path.join(
+            get_package_share_directory(rviz_profile["package"]), rviz_profile["config"]
+        )
+    else:
+        rviz_config_file = os.path.join(bringup_share, "config", "cirtesub.rviz")
     teleop_launch_file = os.path.join(teleop_share, "launch", "teleop.launch.py")
+
+    teleop_launch = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(teleop_launch_file),
+        launch_arguments={
+            "robot_namespace": robot_namespace,
+            "teleop": teleop,
+        }.items(),
+        condition=IfCondition(teleop_enabled),
+    )
+
+    if gcs.get("moveit", True) is False:
+        # Visualisation only: RViz reads the URDF from robot_state_publisher's topic.
+        return [teleop_launch, Node(
+            package="rviz2",
+            executable="rviz2",
+            name="rviz2",
+            output="screen",
+            arguments=["-d", rviz_config_file],
+            parameters=[{"use_sim_time": use_sim_time}],
+        )]
+
     planning_pipelines = os.path.join(cirtesub_share, "moveit2", "planning_pipelines.yaml")
     ompl_planning = os.path.join(cirtesub_share, "moveit2", "ompl_planning.yaml")
     profile = teleop.perform(context).strip().lower()
@@ -93,15 +136,6 @@ def launch_setup(context, *args, **kwargs):
         )
     }
 
-    teleop_launch = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource(teleop_launch_file),
-        launch_arguments={
-            "robot_namespace": robot_namespace,
-            "teleop": teleop,
-        }.items(),
-        condition=IfCondition(teleop_enabled),
-    )
-
     rviz_node = Node(
         package="rviz2",
         executable="rviz2",
@@ -125,6 +159,8 @@ def launch_setup(context, *args, **kwargs):
 def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument("robot_namespace", default_value="cirtesub"),
+        DeclareLaunchArgument("description_profile", default_value="",
+                              description="Read bringup_description_<profile>.yaml for the gcs section."),
         DeclareLaunchArgument(
             "robot_description_package",
             default_value="cirtesub_description",
