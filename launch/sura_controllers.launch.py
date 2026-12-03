@@ -26,6 +26,21 @@ CONTROLLER_GROUPS_BY_FAMILY = {
     "underwater": ("common_controllers", "auv_controllers"),
 }
 
+class _Ros2SafeDumper(yaml.SafeDumper):
+    """Quote strings that the ROS 2 YAML parser would read as booleans (YAML 1.1, e.g. ``y``)."""
+
+
+_YAML11_BOOLEANS = {"y", "n", "yes", "no", "on", "off", "true", "false"}
+
+
+def _represent_str(dumper, value):
+    style = '"' if value.lower() in _YAML11_BOOLEANS else None
+    return dumper.represent_scalar("tag:yaml.org,2002:str", value, style=style)
+
+
+_Ros2SafeDumper.add_representer(str, _represent_str)
+
+
 def split_robot_description(root, prefixes):
     """Give each hardware component to exactly one manager; retain all kinematic links."""
     vehicle, arms = copy.deepcopy(root), copy.deepcopy(root)
@@ -178,7 +193,7 @@ def launch_setup(context, *args, **kwargs):
         with tempfile.NamedTemporaryFile(
             mode="w", prefix=f"sura_{arms['family']}_controllers_", suffix=".yaml", delete=False
         ) as stream:
-            yaml.safe_dump(configured, stream)
+            yaml.dump(configured, stream, Dumper=_Ros2SafeDumper)
             runtime_params_path = stream.name
 
         def cleanup_parameters(context, *args, **kwargs):
