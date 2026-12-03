@@ -73,18 +73,32 @@ def launch_setup(context, *args, **kwargs):
             parameters=[{"use_sim_time": use_sim_time}],
         )]
 
-    planning_pipelines = os.path.join(cirtesub_share, "moveit2", "planning_pipelines.yaml")
-    ompl_planning = os.path.join(cirtesub_share, "moveit2", "ompl_planning.yaml")
+    # Robots with a gcs.srdf entry bring their own MoveIt files; others use the CIRTESUB ones.
+    has_moveit_profile = bool(gcs.get("srdf"))
+    if has_moveit_profile:
+        moveit_share = get_package_share_directory(gcs.get("moveit_package", f"{namespace}_description"))
+        moveit_dir = gcs.get("moveit_dir", "moveit2")
+        robot_description_semantic_package = gcs.get("moveit_package", f"{namespace}_description")
+        robot_description_semantic_file = gcs["srdf"]
+        default_limits = (os.path.join(moveit_dir, gcs.get("joint_limits", "joint_limits.yaml")),
+                          os.path.join(moveit_dir, gcs.get("joint_limits_real", "joint_limits_real.yaml")))
+    else:
+        moveit_share, moveit_dir = cirtesub_share, "moveit2"
+        default_limits = ("moveit2/joint_limits.yaml", "moveit2/joint_limits_real.yaml")
+
+    planning_pipelines = os.path.join(moveit_share, moveit_dir, "planning_pipelines.yaml")
+    ompl_planning = os.path.join(moveit_share, moveit_dir, "ompl_planning.yaml")
     profile = teleop.perform(context).strip().lower()
     limits_file = LaunchConfiguration("joint_limits_file").perform(context).strip()
     if not limits_file:
-        limits_file = ("moveit2/joint_limits_real.yaml" if profile == "real"
-                       else "moveit2/joint_limits.yaml")
-    joint_limits = os.path.join(cirtesub_share, limits_file)
-    kinematics = os.path.join(cirtesub_share, "moveit2", "kinematics.yaml")
+        limits_file = default_limits[1] if profile == "real" else default_limits[0]
+    joint_limits = os.path.join(moveit_share, limits_file)
+    kinematics = os.path.join(moveit_share, moveit_dir, "kinematics.yaml")
 
     source_node = LaunchConfiguration("robot_description_source_node").perform(context).strip()
-    if not source_node and profile == "real":
+    # The URDF of profiled robots depends on bringup's xacro arguments, so read it from
+    # their running robot_state_publisher instead of rebuilding it here.
+    if not source_node and (profile == "real" or has_moveit_profile):
         namespace = robot_namespace.perform(context).strip("/")
         source_node = f"/{namespace}/robot_state_publisher"
     if source_node:
