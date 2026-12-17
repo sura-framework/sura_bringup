@@ -15,6 +15,7 @@ from launch.actions import (
     RegisterEventHandler,
 )
 from launch.event_handlers import OnProcessExit, OnShutdown
+from launch.logging import get_logger
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node, SetRemap
 
@@ -39,6 +40,13 @@ def _represent_str(dumper, value):
 
 
 _Ros2SafeDumper.add_representer(str, _represent_str)
+
+
+def disturbance_parameters(value):
+    """Return the disturbance parameter overrides for an environment value."""
+    if value in ("1", "true", "True", "yes"):
+        return {"disturbance.enabled": True, "disturbance.kinematic": False}
+    return {}
 
 
 def split_robot_description(root, prefixes):
@@ -190,6 +198,10 @@ def launch_setup(context, *args, **kwargs):
         configured[task_key]["ros__parameters"]["robot_description"] = ET.tostring(
             robot_description_root, encoding="unicode"
         )
+        disturbance = disturbance_parameters(os.environ.get("SURA_DISTURBANCE_ENABLED"))
+        if disturbance:
+            configured[task_key]["ros__parameters"].update(disturbance)
+            get_logger(__name__).info(f"Enabled non-kinematic disturbance injection for {task_key}")
         with tempfile.NamedTemporaryFile(
             mode="w", prefix=f"sura_{arms['family']}_controllers_", suffix=".yaml", delete=False
         ) as stream:

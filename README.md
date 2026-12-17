@@ -43,6 +43,12 @@ el valor por defecto para configuraciones con un único manager. Sus topics, ser
 acciones viven en `/<robot>/alpha/controller/task_priority/...` (sin remapeos).
 La GUI debe apuntar al nodo `/<robot>/alpha/controller/task_priority_controller`.
 
+Para los experimentos con perturbaciones, exportar `SURA_DISTURBANCE_ENABLED=1`
+antes del launch. También se aceptan `true`, `True` y `yes`. Si el perfil incluye
+`task_priority_controller`, el YAML de arranque establece `disturbance.enabled: true`
+y `disturbance.kinematic: false` antes de cargar el controlador. Si la variable
+no está definida o tiene otro valor, el YAML se genera sin estos overrides.
+
 El servidor de trayectorias configura task priority cuando es necesario,
 activa `body_velocity` en el manager del vehículo y después activa task priority
 en Alpha. Si Alpha rechaza el cambio, restaura los controladores del vehículo.
