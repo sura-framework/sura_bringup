@@ -22,6 +22,11 @@ setup(
     maintainer_email="barajas@uji.es",
     description="SURA bringup package",
     license="TODO: License declaration",
+    entry_points={
+        "console_scripts": [
+            "controller_loader = sura_bringup.controller_loader:main",
+        ],
+    },
     extras_require={
         "test": [
             "pytest",

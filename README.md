@@ -64,9 +64,34 @@ and starts:
 | Localization | The launch selected by `localization.launch_package` and `localization.launch_file`. |
 | Navigator | Through `sura_navigator/launch/navigator.launch.py`. |
 | Diagnostics | Through `sura_diagnostics/launch/diagnostics.launch.py`. |
-| Thruster-force publisher | From `sura_hardware_interface`. |
+| Actions and behaviour trees | Through `sura_actions` and `sura_bt`. |
+| Teleop | Only when `teleop.enabled` is `true`. |
 
-Camera bringup exists in the code but is currently commented out in this launch.
+Cameras are started separately, with `sura_perception.launch.py`.
+
+The robot starts in stages, so that a Raspberry Pi is not saturated:
+
+1. Robot description and `ros2_control`. A single process, `controller_loader`,
+   loads the broadcasters and the controllers one after another. If one fails, it
+   is reported and the rest are still loaded.
+2. IMU filter, localization and navigator, once the controllers are loaded.
+3. Diagnostics, actions, behaviour trees and teleop, three seconds later.
+
+#### Optional keys of `bringup_description.yaml`
+
+A robot that does not define them starts with the default values.
+
+| Key | Default | Description |
+| --- | --- | --- |
+| `robot.family` | from the xacro | Must match the family of the xacro. |
+| `description.launch_file` | `robot_description.launch.py` | Launch file of the description package. |
+| `description.xacro_args` | none | Extra xacro arguments. `robot_name` and `environment` always come from the `robot` section. |
+| `ros2_control`, `localization`, `navigation`, `diagnostics`: `enabled` | `true` | `false` leaves that part out. |
+| `localization.aruco_map_file` | CIRTESU tank | Path of the marker map used by `sura_aruco_localization`. |
+| `teleop.enabled` | `false` | Starts teleop on the robot. |
+| `ros2_control`, `navigation`, `diagnostics`, `teleop`: `launch_package`, `launch_file` | the SURA package | Launch file used for that part. |
+| `teleop.robot` | `robot_namespace` | Robot controlled by teleop. |
+| `sensors.ping_sonar` | not started | Ping1D driver from `ping_sonar_ros`. It needs that package installed and a serial port that `ros2_control` does not already use; otherwise a warning is shown and the robot starts without it. |
 
 ### `sura_controllers.launch.py`
 
@@ -80,8 +105,10 @@ description package with the same base name as the namespace:
 ```
 
 From that description, this launch reads the robot xacro and the `ros2_control`
-YAML. Then it starts `ros2_control_node` and spawns the configured broadcasters
-and controllers.
+YAML. Then it starts `ros2_control_node` and `controller_loader`, which loads the
+configured broadcasters and controllers in the order of the YAML. Controllers are
+updated in that order, so the ones that send commands go before the ones that
+receive them.
 
 The robot xacro must define a valid robot `family`, because that decides which
 controller groups are used:

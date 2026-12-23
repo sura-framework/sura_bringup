@@ -8,7 +8,7 @@ from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, EmitEvent, GroupAction, OpaqueFunction, RegisterEventHandler
 from launch.events import matches_action
-from launch.substitutions import Command, LaunchConfiguration
+from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import LifecycleNode, Node, SetRemap
 from launch_ros.parameter_descriptions import ParameterValue
 from launch_ros.event_handlers import OnStateTransition
@@ -83,7 +83,7 @@ def alpha_controllers_for_arms(arms):
     return []
 
 
-def load_controllers_to_spawn(params_file, robot_family, arms, robot_description_root):
+def find_controllers(params_file, robot_family, arms, robot_description_root):
     with open(params_file, "r", encoding="utf-8") as f:
         data = yaml.safe_load(f) or {}
 
@@ -117,20 +117,6 @@ def load_controllers_to_spawn(params_file, robot_family, arms, robot_description
     ]
 
 
-def spawner(controller_name, controller_manager, inactive=True):
-    arguments = [controller_name, "--controller-manager", controller_manager]
-    if inactive:
-        arguments.append("--inactive")
-
-    return Node(
-        package="controller_manager",
-        executable="spawner",
-        name=f"spawn_{controller_name}",
-        arguments=arguments,
-        output="screen",
-    )
-
-
 def is_broadcaster(controller_name):
     return (
         controller_name == "joint_state_broadcaster"
@@ -149,31 +135,28 @@ def launch_setup(context, *args, **kwargs):
     params_file = LaunchConfiguration("ros2_control_params_file").perform(context).strip()
     arbitrator_frequency_hz = LaunchConfiguration("arbitrator_frequency_hz").perform(context).strip()
 
-    description_path = os.path.join(get_package_share_directory(description_package), xacro_file)
     params_path = os.path.join(get_package_share_directory(params_package), params_file)
 
-    xacro_command = ["xacro", description_path]
-    xacro_command.extend(xacro_arguments.split())
-    robot_description_root = ET.fromstring(subprocess.check_output(xacro_command, text=True))
-    controllers_to_spawn = load_controllers_to_spawn(
+    # sura_bringup has already rendered the xacro and passes the result.
+    robot_description = LaunchConfiguration("robot_description").perform(context)
+    if not robot_description:
+        description_path = os.path.join(
+            get_package_share_directory(description_package), xacro_file
+        )
+        robot_description = subprocess.check_output(
+            ["xacro", description_path, *xacro_arguments.split()], text=True
+        )
+    robot_description_root = ET.fromstring(robot_description)
+    controllers_to_load = find_controllers(
         params_path,
         robot_family,
         arms,
         robot_description_root,
     )
-    if not controllers_to_spawn:
-        raise RuntimeError(f"No controllers to spawn for robot family '{robot_family}'.")
+    if not controllers_to_load:
+        raise RuntimeError(f"No controllers to load for robot family '{robot_family}'.")
 
     controller_manager = f"/{robot_namespace}/controller/controller_manager"
-    robot_description_command = Command(
-        [
-            "xacro ",
-            description_path,
-            " ",
-            xacro_arguments,
-        ]
-    )
-
     joint_states_remap = SetRemap(
         src="/joint_states",
         dst=f"/{robot_namespace}/joint_states",
@@ -189,30 +172,27 @@ def launch_setup(context, *args, **kwargs):
         namespace="controller",
         parameters=[
             params_path,
-            {"robot_description": ParameterValue(robot_description_command, value_type=str)},
+            {"robot_description": ParameterValue(robot_description, value_type=str)},
         ],
         output="screen",
     )
 
-    broadcaster_spawners = [
-        spawner(
-            controller,
+    # Broadcasters first and active, then the controllers, inactive. The controllers are
+    # updated in this same order. sura_bringup waits for this process to finish.
+    controller_loader = Node(
+        package="sura_bringup",
+        executable="controller_loader",
+        name="controller_loader",
+        output="screen",
+        arguments=[
+            "--controller-manager",
             controller_manager,
-            inactive=False,
-        )
-        for controller in controllers_to_spawn
-        if is_broadcaster(controller)
-    ]
-
-    controller_spawners = [
-        spawner(
-            controller,
-            controller_manager,
-            inactive=True,
-        )
-        for controller in controllers_to_spawn
-        if not is_broadcaster(controller)
-    ]
+            "--active",
+            *[name for name in controllers_to_load if is_broadcaster(name)],
+            "--inactive",
+            *[name for name in controllers_to_load if not is_broadcaster(name)],
+        ],
+    )
 
     controller_arbitrator = LifecycleNode(
         package="sura_controllers",
@@ -257,8 +237,7 @@ def launch_setup(context, *args, **kwargs):
                 controller_arbitrator,
                 configure_controller_arbitrator,
                 activate_controller_arbitrator,
-                *broadcaster_spawners,
-                *controller_spawners,
+                controller_loader,
             ]
         )
     ]
@@ -273,9 +252,10 @@ def generate_launch_description():
             DeclareLaunchArgument("description_package"),
             DeclareLaunchArgument("xacro_file"),
             DeclareLaunchArgument("xacro_arguments"),
+            DeclareLaunchArgument("robot_description", default_value=""),
             DeclareLaunchArgument("ros2_control_params_package"),
             DeclareLaunchArgument("ros2_control_params_file"),
-            DeclareLaunchArgument("arbitrator_frequency_hz", default_value="5.0"),
+            DeclareLaunchArgument("arbitrator_frequency_hz", default_value="20.0"),
             OpaqueFunction(function=launch_setup),
         ]
     )

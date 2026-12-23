@@ -1,1 +1,3 @@
 config/bringup_description.yaml
+__pycache__/
+*.pyc
