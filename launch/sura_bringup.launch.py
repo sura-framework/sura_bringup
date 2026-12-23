@@ -27,6 +27,9 @@ from launch_ros.substitutions import FindPackageShare
 # Time left to the sensors and the localization before starting the last group of nodes.
 LAST_STAGE_DELAY_S = 3.0
 
+# If the controllers have not been loaded after this time, the other stages start anyway.
+CONTROLLERS_MAX_WAIT_S = 90.0
+
 PING_SONAR_PARAMETERS = (
     "port",
     "speed",
@@ -153,6 +156,12 @@ def prepare_runtime_values(context, *args, **kwargs):
     for name, value in extra_xacro_args.items():
         if name not in already_set:
             xacro_arguments = f"{xacro_arguments} {name}:={launch_value(value)}"
+
+    multibeam_profile = profile_section(profile_section(robot_profile, "sensors"), "multibeam")
+    if multibeam_profile:
+        # sura_controllers.launch.py reads it from the URDF for the broadcaster.
+        debug = launch_value(multibeam_profile.get("debug", False))
+        xacro_arguments = f"{xacro_arguments} multibeam_debug:={debug}"
 
     xacro_command = [
         "xacro",
@@ -351,13 +360,15 @@ def launch_ping_sonar(context, *args, **kwargs):
 
     remappings = []
     if ping_sonar.get("output_topic"):
-        remappings.append(("/ping1d/range", str(ping_sonar["output_topic"])))
+        output_topic = str(ping_sonar["output_topic"])
+        remappings.extend([("/ping1d/range", output_topic), ("ping1d/range", output_topic)])
 
     return [
         Node(
             package=package,
             executable=str(ping_sonar.get("executable") or "ping1d_node"),
             name="ping_sonar",
+            namespace=LaunchConfiguration("robot_namespace"),
             output="screen",
             parameters=[
                 {name: ping_sonar[name] for name in PING_SONAR_PARAMETERS if name in ping_sonar}
@@ -431,6 +442,7 @@ def generate_launch_description():
                         LaunchConfiguration("ros2_control_params_package"),
                     ),
                     ("ros2_control_params_file", LaunchConfiguration("ros2_control_params_file")),
+                    ("imu_topic", filtered_imu_topic),
                 ],
             ),
         ]
@@ -578,6 +590,7 @@ def generate_launch_description():
         package="sura_bt",
         executable="bt_runner",
         name="sura_bt_runner",
+        namespace=robot_namespace,
         output="screen",
         parameters=[{"robot_namespace": robot_namespace, "wait_for_robot_ready": True}],
         condition=IfCondition(LaunchConfiguration("bt_enabled")),
@@ -615,6 +628,19 @@ def generate_launch_description():
             ),
         ]
 
+    later_stages_started = []
+
+    def start_later_stages(warning=""):
+        """Start stages 2 and 3 once: when the loader ends or when the wait is over."""
+
+        def start(context, *args, **kwargs):
+            if later_stages_started:
+                return []
+            later_stages_started.append(True)
+            return ([LogInfo(msg=f"[WARN] {warning}")] if warning else []) + later_stages()
+
+        return OpaqueFunction(function=start)
+
     return LaunchDescription(
         [
             DeclareLaunchArgument("robot_namespace", default_value=""),
@@ -623,16 +649,25 @@ def generate_launch_description():
             RegisterEventHandler(
                 OnProcessExit(
                     target_action=is_controller_loader,
-                    on_exit=later_stages(),
+                    on_exit=[start_later_stages()],
                     handle_once=True,
                 )
             ),
             robot_description_launch,
             ros2_control_launch,
+            TimerAction(
+                period=CONTROLLERS_MAX_WAIT_S,
+                actions=[
+                    start_later_stages(
+                        f"The controllers were not ready after {CONTROLLERS_MAX_WAIT_S:.0f} s. "
+                        "Starting the rest of SURA without waiting for them."
+                    )
+                ],
+            ),
             GroupAction(
                 condition=UnlessCondition(LaunchConfiguration("ros2_control_enabled")),
                 scoped=False,
-                actions=later_stages(),
+                actions=[start_later_stages()],
             ),
         ]
     )

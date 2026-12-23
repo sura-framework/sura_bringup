@@ -77,6 +77,10 @@ The robot starts in stages, so that a Raspberry Pi is not saturated:
 2. IMU filter, localization and navigator, once the controllers are loaded.
 3. Diagnostics, actions, behaviour trees and teleop, three seconds later.
 
+A sensor that fails does not stop the start-up. If the controllers have not finished loading after
+90 s, a warning is shown and stages 2 and 3 start anyway. The automatic modes stay blocked while a
+sensor they need is missing; see "Missing sensors" in the README of `sura_controllers`.
+
 #### Optional keys of `bringup_description.yaml`
 
 A robot that does not define them starts with the default values.
@@ -91,6 +95,7 @@ A robot that does not define them starts with the default values.
 | `teleop.enabled` | `false` | Starts teleop on the robot. |
 | `ros2_control`, `navigation`, `diagnostics`, `teleop`: `launch_package`, `launch_file` | the SURA package | Launch file used for that part. |
 | `teleop.robot` | `robot_namespace` | Robot controlled by teleop. |
+| `sensors.multibeam.debug` | `false` | Blueboat only. `true` publishes everything the multibeam reports; `false`, only the point cloud. |
 | `sensors.ping_sonar` | not started | Ping1D driver from `ping_sonar_ros`. It needs that package installed and a serial port that `ros2_control` does not already use; otherwise a warning is shown and the robot starts without it. |
 
 ### `sura_controllers.launch.py`
@@ -153,7 +158,7 @@ It starts:
 
 | What it starts | Notes |
 | --- | --- |
-| RViz | Using `<robot_namespace>_description/config/<robot_namespace>.rviz` when available, otherwise `sura_bringup/config/sura.rviz`. |
+| RViz | As `/<robot_namespace>/rviz2`. Opens `src/<robot_namespace>_description/config/<robot_namespace>.rviz`, so what is saved from RViz stays in the repository. Without `src/`, it opens the copy in `install/`. Use `rviz_config_file:=<file>` to open another one. |
 | Teleop | Through `sura_teleop/launch/teleop.launch.py`, when `teleop_enabled:=true`. |
 
 It reads `<robot_namespace>_description/config/bringup_description.yaml` to

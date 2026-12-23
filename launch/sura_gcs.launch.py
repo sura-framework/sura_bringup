@@ -20,6 +20,20 @@ def load_bringup_description(description_share):
         return yaml.safe_load(config_file) or {}
 
 
+def find_rviz_config(description_share, robot_namespace):
+    """Prefer the file of src/, so that what is saved from RViz stays in the repository."""
+    relative_path = os.path.join("config", f"{robot_namespace}.rviz")
+    package = os.path.basename(description_share)
+    # The share folder is install/<package>/share/<package>, or install/share/<package>
+    # with --merge-install.
+    for levels in (4, 3):
+        workspace = os.path.abspath(os.path.join(description_share, *[".."] * levels))
+        source_file = os.path.join(workspace, "src", package, relative_path)
+        if os.path.isfile(source_file):
+            return source_file
+    return os.path.join(description_share, relative_path)
+
+
 def launch_setup(context, *args, **kwargs):
     teleop_share = get_package_share_directory("sura_teleop")
     robot_namespace = LaunchConfiguration("robot_namespace").perform(context).strip("/")
@@ -46,7 +60,7 @@ def launch_setup(context, *args, **kwargs):
         robot_description_file = os.path.join("urdf", f"{robot_namespace}.urdf.xacro")
 
     if not rviz_config_file:
-        rviz_config_file = os.path.join(description_share, "config", f"{robot_namespace}.rviz")
+        rviz_config_file = find_rviz_config(description_share, robot_namespace)
 
     if not xacro_arguments:
         environment = str(bringup_description.get("robot", {}).get("environment", "sim")).strip()
@@ -80,6 +94,7 @@ def launch_setup(context, *args, **kwargs):
         package="rviz2",
         executable="rviz2",
         name="rviz2",
+        namespace=robot_namespace,
         output="screen",
         arguments=["-d", rviz_config_file],
         parameters=[

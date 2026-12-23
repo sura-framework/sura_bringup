@@ -21,7 +21,7 @@ setup(
     maintainer="usuario",
     maintainer_email="barajas@uji.es",
     description="SURA bringup package",
-    license="TODO: License declaration",
+    license="Apache-2.0",
     entry_points={
         "console_scripts": [
             "controller_loader = sura_bringup.controller_loader:main",

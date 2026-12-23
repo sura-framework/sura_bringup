@@ -1,5 +1,6 @@
 import os
 import subprocess
+import tempfile
 import xml.etree.ElementTree as ET
 
 import yaml
@@ -19,6 +20,13 @@ from lifecycle_msgs.msg import Transition
 CONTROLLER_GROUPS_BY_FAMILY = {
     "surface": ("common_controllers", "usv_controllers"),
     "underwater": ("common_controllers", "auv_controllers"),
+}
+
+# Without these sensors, the arbitrator blocks the automatic modes. Direct manual control
+# (body_force) is always available.
+REQUIRED_SENSORS_BY_FAMILY = {
+    "surface": ["imu", "localization"],
+    "underwater": ["imu", "pressure", "localization"],
 }
 
 DUAL_ALPHA_CONTROLLERS = [
@@ -117,6 +125,32 @@ def find_controllers(params_file, robot_family, arms, robot_description_root):
     ]
 
 
+def write_broadcaster_debug_params(robot_description_root, robot_namespace):
+    """Give each broadcaster the `debug` value of its sensor in the URDF.
+
+    Both have to agree on the state interfaces, so the value is written only once. Return the
+    path of a parameter file, or None if no sensor has a debug mode.
+    """
+    params = {}
+    for sensor in robot_description_root.findall("ros2_control/sensor"):
+        values = {}
+        for param in sensor.findall("param"):
+            values.setdefault(param.attrib.get("name"), (param.text or "").strip())
+        if "debug" in values and values.get("broadcaster"):
+            broadcaster = controller_name_from_hardware_route(values["broadcaster"])
+            params[f"/{robot_namespace}/controller/{broadcaster}"] = {
+                "ros__parameters": {"debug": values["debug"].lower() == "true"}
+            }
+    if not params:
+        return None
+
+    with tempfile.NamedTemporaryFile(
+        "w", prefix="sura_broadcasters_", suffix=".yaml", delete=False
+    ) as params_file:
+        yaml.safe_dump(params, params_file)
+    return params_file.name
+
+
 def is_broadcaster(controller_name):
     return (
         controller_name == "joint_state_broadcaster"
@@ -166,12 +200,17 @@ def launch_setup(context, *args, **kwargs):
         dst=f"/{robot_namespace}/joint_states",
     )
 
+    broadcaster_debug_params = write_broadcaster_debug_params(
+        robot_description_root, robot_namespace
+    )
+
     ros2_control_node = Node(
         package="controller_manager",
         executable="ros2_control_node",
         namespace="controller",
         parameters=[
             params_path,
+            *([broadcaster_debug_params] if broadcaster_debug_params else []),
             {"robot_description": ParameterValue(robot_description, value_type=str)},
         ],
         output="screen",
@@ -204,6 +243,8 @@ def launch_setup(context, *args, **kwargs):
             {
                 "robot_namespace": robot_namespace,
                 "arbitration_frequency_hz": float(arbitrator_frequency_hz),
+                "required_sensors": REQUIRED_SENSORS_BY_FAMILY[robot_family],
+                "imu_topic": LaunchConfiguration("imu_topic"),
             }
         ],
     )
@@ -256,6 +297,7 @@ def generate_launch_description():
             DeclareLaunchArgument("ros2_control_params_package"),
             DeclareLaunchArgument("ros2_control_params_file"),
             DeclareLaunchArgument("arbitrator_frequency_hz", default_value="20.0"),
+            DeclareLaunchArgument("imu_topic", default_value="sensors/imu"),
             OpaqueFunction(function=launch_setup),
         ]
     )

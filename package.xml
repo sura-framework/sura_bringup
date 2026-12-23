@@ -5,7 +5,7 @@
   <version>0.0.0</version>
   <description>SURA bringup package</description>
   <maintainer email="barajas@uji.es">usuario</maintainer>
-  <license>TODO: License declaration</license>
+  <license>Apache-2.0</license>
 
   <buildtool_depend>ament_python</buildtool_depend>
 
