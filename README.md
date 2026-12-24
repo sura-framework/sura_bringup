@@ -92,6 +92,34 @@ A robot that does not define them starts with the default values.
 | `ros2_control`, `navigation`, `diagnostics`, `teleop`: `launch_package`, `launch_file` | the SURA package | Launch file used for that part. |
 | `teleop.robot` | `robot_namespace` | Robot controlled by teleop. |
 | `sensors.ping_sonar` | not started | Ping1D driver from `ping_sonar_ros`. It needs that package installed and a serial port that `ros2_control` does not already use; otherwise a warning is shown and the robot starts without it. |
+| `cpu_partition` | no partition | Cores used by each process. See below. |
+
+#### Partition of the processor cores
+
+`cpu_partition` says on which cores each process can run, so that the control loop
+does not share its core. Without this section, the system decides, as always.
+
+```yaml
+cpu_partition:
+  enabled: true
+  default_cores: [0]        # Every process that is not in a group.
+  groups:
+    estimation:             # The name of a group is free.
+      cores: [2]
+      nodes: [ekf_filter_node, sura_navigator]
+```
+
+`nodes` has node names or executable names. The section only applies to the processes
+started by `sura_bringup.launch.py`: other programs can still use any core.
+
+The control loop is a thread of `ros2_control_node`, and it has its own setting in the
+`ros2_control` YAML of the robot, the `cpu_affinity` parameter of `controller_manager`:
+
+```yaml
+/<robot_namespace>/controller/controller_manager:
+  ros__parameters:
+    cpu_affinity: 1
+```
 
 ### `sura_controllers.launch.py`
 

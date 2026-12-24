@@ -22,6 +22,7 @@ from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node, PushRosNamespace
 from launch_ros.substitutions import FindPackageShare
+from sura_bringup.cpu_partition import cpu_partition_handler
 
 
 # Time left to the sensors and the localization before starting the last group of nodes.
@@ -307,8 +308,11 @@ def prepare_runtime_values(context, *args, **kwargs):
     }
 
     return [
-        SetLaunchConfiguration(name, launch_value(value))
-        for name, value in launch_values.items()
+        *cpu_partition_handler(profile_section(robot_profile, "cpu_partition")),
+        *(
+            SetLaunchConfiguration(name, launch_value(value))
+            for name, value in launch_values.items()
+        ),
     ]
 
 
