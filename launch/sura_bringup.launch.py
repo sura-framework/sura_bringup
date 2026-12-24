@@ -376,6 +376,7 @@ def generate_launch_description():
     raw_imu_topic = LaunchConfiguration("raw_imu_topic")
     filtered_imu_topic = LaunchConfiguration("filtered_imu_topic")
     mag_topic = LaunchConfiguration("mag_topic")
+    localization_container = ["/", robot_namespace, "/localization_container"]
 
     runtime_values = OpaqueFunction(function=prepare_runtime_values)
 
@@ -436,6 +437,16 @@ def generate_launch_description():
         ]
     )
 
+    # One process for the small nodes of the IMU, the localization and the navigator. Each node
+    # has its own thread, so none of them waits for the others.
+    localization_container_node = Node(
+        package="rclcpp_components",
+        executable="component_container_isolated",
+        namespace=robot_namespace,
+        name="localization_container",
+        output="screen",
+    )
+
     imu_launch = GroupAction(
         [
             PushRosNamespace(robot_namespace),
@@ -444,6 +455,7 @@ def generate_launch_description():
                     PathJoinSubstitution([FindPackageShare("sura_imu"), "launch", "imu.launch.py"])
                 ),
                 launch_arguments=[
+                    ("container", localization_container),
                     ("environment", LaunchConfiguration("environment")),
                     ("raw_imu_topic", raw_imu_topic),
                     ("mag_topic", mag_topic),
@@ -498,6 +510,7 @@ def generate_launch_description():
                 ),
                 launch_arguments=[
                     ("robot_namespace", robot_namespace),
+                    ("container", localization_container),
                     ("publish_tf", "false"),
                     ("aruco_map_file", LaunchConfiguration("localization_aruco_map_file")),
                     ("datum_latitude", LaunchConfiguration("localization_datum_latitude")),
@@ -526,6 +539,7 @@ def generate_launch_description():
                 launch_arguments=[
                     ("robot_namespace", robot_namespace),
                     ("environment", LaunchConfiguration("environment")),
+                    ("container", localization_container),
                     ("localization", LaunchConfiguration("localization")),
                     ("publish_tf", LaunchConfiguration("localization_publish_tf")),
                 ],
@@ -604,6 +618,7 @@ def generate_launch_description():
     #   3. Diagnostics, actions, behaviour trees and teleop.
     def later_stages():
         return [
+            localization_container_node,
             imu_launch,
             sim_tf_launch,
             real_localization_launch,
