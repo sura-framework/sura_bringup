@@ -10,7 +10,6 @@ from launch.actions import DeclareLaunchArgument, EmitEvent, GroupAction, Opaque
 from launch.events import matches_action
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import LifecycleNode, Node, SetRemap
-from launch_ros.parameter_descriptions import ParameterValue
 from launch_ros.event_handlers import OnStateTransition
 from launch_ros.events.lifecycle import ChangeState
 from lifecycle_msgs.msg import Transition
@@ -68,8 +67,8 @@ def discover_sensor_broadcasters(robot_description_root):
 def discover_joint_controllers(robot_description_root):
     controllers = []
     for ros2_control in robot_description_root.findall("ros2_control"):
-        for joint in ros2_control.findall("joint"):
-            for param in joint.findall("param"):
+        for component in ros2_control.findall("gpio") + ros2_control.findall("joint"):
+            for param in component.findall("param"):
                 if param.attrib.get("name") == "controller" and param.text:
                     controllers.append(controller_name_from_hardware_route(param.text))
     return controllers
@@ -170,15 +169,14 @@ def launch_setup(context, *args, **kwargs):
         package="controller_manager",
         executable="ros2_control_node",
         namespace="controller",
-        parameters=[
-            params_path,
-            {"robot_description": ParameterValue(robot_description, value_type=str)},
-        ],
+        parameters=[params_path],
+        # The controller manager reads the robot model from the topic of robot_state_publisher.
+        remappings=[("robot_description", f"/{robot_namespace}/robot_description")],
         output="screen",
     )
 
-    # Broadcasters first and active, then the controllers, inactive. The controllers are
-    # updated in this same order. sura_bringup waits for this process to finish.
+    # Broadcasters first and active, then the controllers, inactive.
+    # sura_bringup waits for this process to finish.
     controller_loader = Node(
         package="sura_bringup",
         executable="controller_loader",

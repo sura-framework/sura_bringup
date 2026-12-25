@@ -106,9 +106,7 @@ description package with the same base name as the namespace:
 
 From that description, this launch reads the robot xacro and the `ros2_control`
 YAML. Then it starts `ros2_control_node` and `controller_loader`, which loads the
-configured broadcasters and controllers in the order of the YAML. Controllers are
-updated in that order, so the ones that send commands go before the ones that
-receive them.
+configured broadcasters and controllers in the order of the YAML.
 
 The robot xacro must define a valid robot `family`, because that decides which
 controller groups are used:
